@@ -1,0 +1,22 @@
+openai>=1.0.0
+numpy>=1.24.0
+pandas>=2.0.0
+matplotlib>=3.7.0
+tqdm>=4.65.0
+editdistance>=0.6.0
+rank-bm25>=0.2.2
+regex>=2023.0.0
+pyyaml>=6.0.0
+boto3>=1.28.0
+
+# Ollama native client (required for backend: ollama)
+ollama>=0.4.0
+
+# Token counting (used by token_counter.py and estimate_tokens.py)
+tiktoken>=0.7.0
+
+# Streamlit UI
+streamlit>=1.35.0
+
+# HTTP client (used by ollama_client.py for Ollama server probing)
+requests>=2.31.0

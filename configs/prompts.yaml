@@ -1,0 +1,136 @@
+# Versioned prompt registry for CRAG pipeline.
+# Each slot (reflect_retrieval, recommend_with_retrieval, etc.) holds one or
+# more versioned variants.  Select active versions in config.yaml under
+# the `prompts:` block.
+#
+# Placeholders use Python str.format() syntax: {context}, {retrieved_titles},
+# {rec_titles}.  Add new versions (v2, v3, ...) freely without touching code.
+
+reflect_retrieval:
+
+  v1:
+    description: "Binary 0/1 relevance judgment of CF-retrieved candidates (paper §3.2.2 / Appendix D Eq.5: T^aug + F^aug)"
+    text: >-
+      Pretend you are a movie recommender system.
+      I will give you a conversation between a user and you (a recommender system),
+      as well as some movies retrieved from our movie database based on the similarity
+      with the movies mentioned by the user in the context.
+      You need to judge whether each retrieved movie is a good recommendation based on the context.
+      Here is the conversation: {context}
+      Here are retrieved movies: {retrieved_titles}.
+      You need to reply with the judgement of each movie in a line, in the form of
+      movie_name####judgment, where judgement is a binary number 0, 1.
+      Judgment 0 means the movie is a bad recommendation, whereas judgment 1 means
+      the movie is a good recommendation.
+      System:
+
+  v2:
+    description: "Calibrated 0-2 relevance scoring of CF-retrieved candidates"
+    text: >-
+      Pretend you are a movie recommender system.
+      I will give you a conversation between a user and you (a recommender system),
+      as well as some movies retrieved from our movie database based on the similarity
+      with the movies mentioned by the user in the context.
+      You need to rate how well each retrieved movie fits as a recommendation given the context.
+      Here is the conversation: {context}
+      Here are retrieved movies: {retrieved_titles}.
+      You need to reply with the rating of each movie in a line, in the form of
+      movie_name####score, where score is an integer: 0 (not relevant), 1 (relevant),
+      or 2 (highly relevant).
+      System:
+
+
+recommend_with_retrieval:
+
+  v1:
+    description: "RAG prompt — GPT-4o (paper §3.3.1 / Appendix D Eq.6): LLM uses CF list at its discretion"
+    text: >-
+      Pretend you are a movie recommender system.
+      I will give you a conversation between a user and you (a recommender system).
+      Based on the conversation, you need to reply with 20 movie recommendations without extra sentences.
+      List the standardized title of each movie on a separate line.
+      Here is the conversation: {context}
+      Based on movies mentioned in the conversation, here are some movies that are usually liked by
+      other users: {retrieved_titles}.
+      Use the above information at your discretion (i.e., do not confine your recommendation to the above movies).
+      System:
+
+  v2:
+    description: "REC prompt — GPT-4 (paper §3.3.1 / Appendix D Eq.6): LLM instructed to consider CF list as candidates"
+    text: >-
+      Pretend you are a movie recommender system.
+      I will give you a conversation between a user and you (a recommender system).
+      Based on the conversation, you need to reply with 20 movie recommendations without extra sentences.
+      List the standardized title of each movie on a separate line.
+      Here is the conversation: {context}
+      Based on movies mentioned in the conversation, here are some movies that are usually liked by
+      other users: {retrieved_titles}.
+      Consider using the above movies for recommendations.
+      System:
+
+  v3:
+    description: "Prioritise CF suggestions variant — explicitly instructs LLM to rank CF items highly"
+    text: >-
+      Pretend you are a movie recommender system.
+      I will give you a conversation between a user and you (a recommender system).
+      Based on the conversation, you need to reply with 20 movie recommendations without extra sentences.
+      List the standardized title of each movie on a separate line.
+      Here is the conversation: {context}
+      Based on movies mentioned in the conversation, here are highly relevant movies liked by similar
+      users — prioritise these in your recommendations: {retrieved_titles}.
+      You may supplement with additional movies not in the list if needed.
+      System:
+
+
+recommend_zero_shot:
+
+  v1:
+    description: "Zero-shot 20-movie recommendation from conversation context only (paper §3.3.2 / Appendix D Eq.6, zero-aug variant)"
+    text: >-
+      Pretend you are a movie recommender system.
+      I will give you a conversation between a user and you (a recommender system).
+      Based on the conversation, you need to reply with 20 movie recommendations without extra sentences.
+      List the standardized title of each movie on a separate line.
+      Here is the conversation: {context}
+      System:
+
+  v2:
+    description: "Zero-shot with chain-of-thought reasoning before the final list"
+    text: >-
+      Pretend you are a movie recommender system.
+      I will give you a conversation between a user and you (a recommender system).
+      First, briefly reason about the user's taste based on the conversation (1-2 sentences).
+      Then reply with exactly 20 movie recommendations, one per line, without extra sentences.
+      Here is the conversation: {context}
+      System:
+
+
+reflect_rerank:
+
+  v1:
+    description: "Ordinal -2..+2 scoring for reflect-and-rerank (paper §3.3.3 / Appendix D Eq.7: T^r&r + F^r&r)"
+    text: >-
+      Pretend you are a movie recommender system.
+      I will give you a conversation between a user and you (a recommender system),
+      as well as some movie candidates from our movie database.
+      You need to rate each retrieved movie as recommendations into five levels based on the
+      conversation: 2 (great), 1 (good), 0 (normal), -1 (not good), -2 (bad).
+      Here is the conversation: {context}
+      Here are the movie candidates: {rec_titles}.
+      You need to reply with the rating of each movie in a line, in the form of
+      movie_name####rating, where rating should be an Integer, and 2 means great,
+      1 means good, 0 means normal, -1 means not good, and -2 means bad.
+      System:
+
+  v2:
+    description: "Confidence-weighted reranking: rate 0-100 for uncertainty-aware ordering"
+    text: >-
+      Pretend you are a movie recommender system.
+      I will give you a conversation between a user and you (a recommender system),
+      as well as some movie candidates from our movie database.
+      For each movie, assign a relevance score from 0 to 100 indicating how well it fits
+      the user's expressed preferences in the conversation (100 = perfect match, 0 = irrelevant).
+      Here is the conversation: {context}
+      Here are the movie candidates: {rec_titles}.
+      Reply with one line per movie in the form movie_name####score, where score is an integer 0-100.
+      System:

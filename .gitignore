@@ -1,0 +1,35 @@
+# BBsim.pickle is 7.1 GB — exceeds GitHub LFS 2 GB per-file limit.
+# Download from the Google Drive link in README instead.
+models/cf/large_pop_adj_07sym/BBsim.pickle
+
+# Raw downloaded zips (re-downloadable from README links)
+*.zip
+
+# Raw Reddit-v2 dataset (large; re-downloadable from README)
+reddit_v2/
+
+# Generated outputs
+results/
+
+# macOS metadata
+.DS_Store
+__MACOSX/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyc
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Editor
+.idea/
+.vscode/
+*.swp

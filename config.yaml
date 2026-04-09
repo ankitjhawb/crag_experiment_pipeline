@@ -1,0 +1,81 @@
+experiment:
+  method: CRAG
+  dataset: reddit          # reddit | reddit_v2
+  version: _with_titles    # suffix appended to "test_clean" filename
+  seed: 42
+
+model:
+  llm: meta-llama/llama-3.3-70b-instruct   # model name sent to chosen backend
+  backend: openrouter      # openai | openrouter | bedrock | local | vllm | ollama | nflx_copilot
+  temperature: 0.0
+  max_tokens: 512
+
+  # ── OpenAI settings ──────────────────────────────────────────────────────
+  # Set OPENAI_API_KEY env var or pass via Streamlit UI
+
+  # ── OpenRouter settings ──────────────────────────────────────────────────
+  # (used when backend: openrouter)
+  # Get your key at https://openrouter.ai/keys
+  # Set OPENROUTER_API_KEY env var or pass via Streamlit UI
+  openrouter_api_key: ""   # leave blank to read from OPENROUTER_API_KEY env var
+  http_referer: "https://github.com/crag-pipeline"
+  app_title:    "CRAG Pipeline"
+
+  # ── AWS Bedrock settings ─────────────────────────────────────────────────
+  # (used when backend: bedrock)
+  bedrock_region: us-east-1
+
+  # ── Local OpenAI-compatible server settings ──────────────────────────────
+  # (used when backend: local — LM Studio, Ollama /v1)
+  local_base_url: http://localhost:11434/v1
+  local_api_key: ollama
+
+  # ── vLLM settings ────────────────────────────────────────────────────────
+  # (used when backend: vllm)
+  # vLLM exposes OpenAI-compatible API. For AWS hosting use the EC2/ALB URL:
+  #   vllm_base_url: http://ec2-1-2-3-4.compute-1.amazonaws.com:8000/v1
+  # Run on AWS: vllm serve meta-llama/Llama-3.1-8B-Instruct --port 8000
+  vllm_base_url: http://localhost:8000/v1
+  vllm_api_key: EMPTY           # use "EMPTY" unless you set --api-key in vllm serve
+
+  # ── Ollama native settings ───────────────────────────────────────────────
+  # (used when backend: ollama)
+  ollama_host: http://localhost:11434
+
+paths:
+  cf_model: large_pop_adj_07sym
+
+retrieval:
+  K_list: [5, 10, 15, 20, 25, 30, 35]
+  reflection_mode: binary      # binary | calibrated
+  reflection_threshold: 1
+  recency_weight: 0.0
+
+evaluation:
+  k_list: [5, 10, 15, 20]
+  recency_cutoff_year: null
+
+pipeline:
+  n_threads: 50
+  importance_tier: 30
+
+prompts:
+  reflect_retrieval:        reflect_retrieval_v1
+  recommend_with_retrieval: recommend_with_retrieval_v1
+  recommend_zero_shot:      recommend_zero_shot_v1
+  reflect_rerank:           reflect_rerank_v1
+
+# ── Batch / execution mode ────────────────────────────────────────────────────
+batch_mode:
+  enabled: false
+  sort_by_tokens: true       # recommended for ollama / vllm / local / bedrock
+
+# ── Custom pricing ($/1K tokens) ─────────────────────────────────────────────
+# For OpenRouter: pricing is sourced automatically from libs/openrouter_models.py
+# For other backends: override the built-in table or set your compute cost here.
+# Example for a vLLM-hosted Llama model (electricity / server cost):
+#   custom_pricing:
+#     meta-llama/Llama-3.1-8B-Instruct:
+#       input:  0.00005
+#       output: 0.00010
+custom_pricing: {}
