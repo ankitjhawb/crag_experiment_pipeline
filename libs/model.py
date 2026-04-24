@@ -4,6 +4,7 @@ LLM routing, collaborative filtering retrieval, and cost tracking.
 Supported backends:
   openai        — OpenAI Chat Completions API
   openrouter    — OpenRouter unified API (hundreds of models, OpenAI-compatible)
+  fireworks     — Fireworks AI (100+ open-source models, OpenAI-compatible)
   bedrock       — AWS Bedrock Converse API
   local         — Any OpenAI-compatible local server (LM Studio, Ollama /v1)
   ollama        — Native Ollama Python client (ollama.chat)
@@ -39,8 +40,21 @@ COST_PER_1K_TOKENS = {
     "meta.llama3-8b-instruct-v1:0":              {"input": 0.0003,  "output": 0.0006},
     # AWS Bedrock — Mistral
     "mistral.mistral-large-2402-v1:0":           {"input": 0.004,   "output": 0.012},
+    # Fireworks AI — pricing per 1K tokens (converted from $/1M on fireworks.ai/pricing)
+    "accounts/fireworks/models/llama-v3p3-70b-instruct":   {"input": 0.0009,  "output": 0.0009},
+    "accounts/fireworks/models/llama-v3p1-70b-instruct":   {"input": 0.0009,  "output": 0.0009},
+    "accounts/fireworks/models/llama-v3p1-8b-instruct":    {"input": 0.0001,  "output": 0.0001},
+    "accounts/fireworks/models/llama-v3p1-405b-instruct":  {"input": 0.003,   "output": 0.003},
+    "accounts/fireworks/models/deepseek-v3":               {"input": 0.00022, "output": 0.00088},
+    "accounts/fireworks/models/deepseek-v3p1":             {"input": 0.00022, "output": 0.00088},
+    "accounts/fireworks/models/deepseek-r1":               {"input": 0.008,   "output": 0.008},
+    "accounts/fireworks/models/mixtral-8x7b-instruct":     {"input": 0.0005,  "output": 0.0005},
+    "accounts/fireworks/models/mixtral-8x22b-instruct":    {"input": 0.0009,  "output": 0.0009},
+    "accounts/fireworks/models/qwen2p5-72b-instruct":      {"input": 0.0009,  "output": 0.0009},
+    "accounts/fireworks/models/mistral-7b-instruct-v0p2":  {"input": 0.0001,  "output": 0.0001},
+    "accounts/fireworks/models/gemma2-9b-it":              {"input": 0.0002,  "output": 0.0002},
     # Ollama / local — zero by default; user overrides via custom_pricing in config
-    "__local__":                                 {"input": 0.0,     "output": 0.0},
+    "__local__":                                           {"input": 0.0,     "output": 0.0},
 }
 
 
@@ -167,6 +181,20 @@ class LLMRouter:
                 },
             )
 
+        elif backend == "fireworks":
+            # Fireworks AI — OpenAI-compatible endpoint.
+            # Model IDs use the format: accounts/fireworks/models/<name>
+            # Docs: https://docs.fireworks.ai/guides/querying-text-models
+            import openai as _openai
+            api_key = (
+                kwargs.get("fireworks_api_key")
+                or os.environ.get("FIREWORKS_API_KEY", "fw_ECTt7BBXSXBxX39mKurNXm")
+            )
+            self._client = _openai.OpenAI(
+                base_url="https://api.fireworks.ai/inference/v1",
+                api_key=api_key,
+            )
+
         elif backend == "local":
             import openai as _openai
             self._client = _openai.OpenAI(
@@ -203,19 +231,19 @@ class LLMRouter:
         else:
             raise ValueError(
                 f"Unknown backend: {backend!r}. "
-                "Choose from: openai, openrouter, bedrock, local, vllm, ollama, nflx_copilot"
+                "Choose from: openai, openrouter, fireworks, bedrock, local, vllm, ollama, nflx_copilot"
             )
 
     # ------------------------------------------------------------------
     @property
     def has_batch_support(self) -> bool:
         """True for backends that support OpenAI-style batch file submission."""
-        return self.backend in ("openai", "openrouter")
+        return self.backend in ("openai", "openrouter", "fireworks")
 
     # ------------------------------------------------------------------
     def call(self, messages: list) -> dict:
         """Send messages and return a normalised response dict."""
-        if self.backend in ("openai", "openrouter", "local", "vllm"):
+        if self.backend in ("openai", "openrouter", "fireworks", "local", "vllm"):
             return self._call_openai_sdk(messages)
         elif self.backend == "bedrock":
             return self._call_bedrock(messages)

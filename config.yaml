@@ -5,18 +5,25 @@ experiment:
   seed: 42
 
 model:
-  llm: meta-llama/llama-3.3-70b-instruct   # model name sent to chosen backend
-  backend: openrouter      # openai | openrouter | bedrock | local | vllm | ollama | nflx_copilot
+  llm: accounts/fireworks/models/llama-v3p3-70b-instruct  # model sent to chosen backend
+  backend: fireworks       # openai | openrouter | fireworks | bedrock | local | vllm | ollama | nflx_copilot
   temperature: 0.0
   max_tokens: 512
 
   # ── OpenAI settings ──────────────────────────────────────────────────────
   # Set OPENAI_API_KEY env var or pass via Streamlit UI
 
+  # ── Fireworks AI settings ─────────────────────────────────────────────────
+  # (used when backend: fireworks)
+  # Docs: https://docs.fireworks.ai/guides/querying-text-models
+  # Models: https://fireworks.ai/models  |  Pricing: https://fireworks.ai/pricing
+  # Model IDs: accounts/fireworks/models/<name>
+  # Output format follows CRAG paper (arXiv 2502.14137): movie_name####score
+  fireworks_api_key: "fw_ECTt7BBXSXBxX39mKurNXm"
+
   # ── OpenRouter settings ──────────────────────────────────────────────────
   # (used when backend: openrouter)
   # Get your key at https://openrouter.ai/keys
-  # Set OPENROUTER_API_KEY env var or pass via Streamlit UI
   openrouter_api_key: ""   # leave blank to read from OPENROUTER_API_KEY env var
   http_referer: "https://github.com/crag-pipeline"
   app_title:    "CRAG Pipeline"
@@ -72,6 +79,7 @@ batch_mode:
 
 # ── Custom pricing ($/1K tokens) ─────────────────────────────────────────────
 # For OpenRouter: pricing is sourced automatically from libs/openrouter_models.py
+# For Fireworks: pricing is sourced automatically from libs/fireworks_models.py
 # For other backends: override the built-in table or set your compute cost here.
 # Example for a vLLM-hosted Llama model (electricity / server cost):
 #   custom_pricing:

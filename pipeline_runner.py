@@ -332,11 +332,12 @@ class CRAGPipelineRunner:
             model=self.model_name,
             temperature=self.temperature,
             max_tokens=self.max_tokens,
-            # OpenAI
             # OpenRouter
             openrouter_api_key=m.get("openrouter_api_key", ""),
             http_referer=m.get("http_referer", "https://github.com/crag-pipeline"),
             app_title=m.get("app_title", "CRAG Pipeline"),
+            # Fireworks AI
+            fireworks_api_key=m.get("fireworks_api_key", "fw_ECTt7BBXSXBxX39mKurNXm"),
             # Bedrock
             bedrock_region=m.get("bedrock_region", "us-east-1"),
             # Local / vLLM

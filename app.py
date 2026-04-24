@@ -2,12 +2,14 @@
 CRAG Pipeline — Streamlit UI
 
 Features:
-  • OpenRouter (50+ models), OpenAI, Ollama, vLLM (AWS-hosted), Bedrock, Local
+  • OpenRouter (50+ models), Fireworks AI (100+ open-source models),
+    OpenAI, Ollama, vLLM (AWS-hosted), Bedrock, Local
   • Token estimation runs automatically on first page load (cached — tokens
     are constant for a fixed dataset, only cost changes per model)
   • Instant cost recalculation — change models → cost updates with no re-scan
   • Stage-by-stage live progress tracking with timing and item counts
   • Per-stage cost breakdown and downloadable results
+  • Outputs in CRAG paper format: movie_name####score (#### separator)
 
 Launch:
     streamlit run app.py
@@ -52,6 +54,16 @@ from libs.openrouter_models import (
     price_tag,
     label as or_label,
     context_window as or_ctx,
+)
+from libs.fireworks_models import (
+    MODELS as FW_MODELS,
+    DEFAULT_MODEL as FW_DEFAULT,
+    HARDCODED_API_KEY as FW_API_KEY,
+    cost_for_tokens as fw_cost_for_tokens,
+    pricing_per_1k as fw_pricing_per_1k,
+    label as fw_label,
+    context_window as fw_ctx,
+    models_by_provider as fw_models_by_provider,
 )
 
 try:
@@ -146,18 +158,18 @@ def _instant_cost(cfg: dict, token_info: dict) -> float:
     backend    = cfg["model"]["backend"]
     model_name = cfg["model"]["llm"]
     summary    = token_info["summary"]
+    in_tok  = sum(v["input_tokens"]      for v in summary.values())
+    out_tok = sum(v["output_tokens_est"] for v in summary.values())
 
     if backend == "openrouter":
-        in_tok  = sum(v["input_tokens"]      for v in summary.values())
-        out_tok = sum(v["output_tokens_est"] for v in summary.values())
         return cost_for_tokens(model_name, in_tok, out_tok)
+    if backend == "fireworks":
+        return fw_cost_for_tokens(model_name, in_tok, out_tok)
 
     # For other backends, use custom_pricing or built-in table
     pricing = cfg.get("custom_pricing", {}).get(model_name) or COST_PER_1K_TOKENS.get(model_name)
     if not pricing:
         return 0.0
-    in_tok  = sum(v["input_tokens"]      for v in summary.values())
-    out_tok = sum(v["output_tokens_est"] for v in summary.values())
     return (in_tok * pricing["input"] + out_tok * pricing["output"]) / 1000.0
 
 
@@ -172,8 +184,9 @@ def sidebar() -> dict:
     st.sidebar.header("LLM Provider")
     backend = st.sidebar.selectbox(
         "Backend",
-        ["openrouter", "ollama", "openai", "vllm", "bedrock", "local"],
+        ["fireworks", "openrouter", "ollama", "openai", "vllm", "bedrock", "local"],
         help=(
+            "fireworks  → 100+ open-source models (Llama, DeepSeek, Qwen…)\n"
             "openrouter → 50+ models via a single API key\n"
             "ollama     → local Ollama server\n"
             "openai     → OpenAI API\n"
@@ -184,8 +197,9 @@ def sidebar() -> dict:
     )
 
     # ── Model + credentials per backend ──────────────────────────────────────
-    model_name         = OR_DEFAULT
+    model_name         = FW_DEFAULT
     openrouter_api_key = ""
+    fireworks_api_key  = FW_API_KEY
     bedrock_region     = "us-east-1"
     local_base_url     = "http://localhost:11434/v1"
     local_api_key_val  = "ollama"
@@ -193,7 +207,27 @@ def sidebar() -> dict:
     vllm_base_url      = "http://localhost:8000/v1"
     vllm_api_key_val   = "EMPTY"
 
-    if backend == "openrouter":
+    if backend == "fireworks":
+        _render_fireworks_picker()
+        model_name = st.session_state.get("fw_model", FW_DEFAULT)
+        fireworks_api_key = st.sidebar.text_input(
+            "FIREWORKS_API_KEY",
+            type="password",
+            value=os.environ.get("FIREWORKS_API_KEY", FW_API_KEY),
+            help="Get your key at fireworks.ai — default is pre-filled",
+        )
+        if fireworks_api_key:
+            os.environ["FIREWORKS_API_KEY"] = fireworks_api_key
+        # Show selected model info
+        fw_info = FW_MODELS.get(model_name, {})
+        if fw_info:
+            st.sidebar.caption(
+                f"Context: **{fw_info.get('context_window', '?'):,}** tokens  |  "
+                f"In: **${fw_info.get('input_per_1m', 0):.2f}**/1M  "
+                f"Out: **${fw_info.get('output_per_1m', 0):.2f}**/1M"
+            )
+
+    elif backend == "openrouter":
         _render_openrouter_picker()
         model_name = st.session_state.get("or_model", OR_DEFAULT)
         openrouter_api_key = st.sidebar.text_input(
@@ -302,14 +336,14 @@ def sidebar() -> dict:
     st.sidebar.header("Execution Mode")
     use_batch   = False
     sort_by_tok = True
-    if backend in ("openai", "openrouter"):
+    if backend in ("openai", "openrouter", "fireworks"):
         use_batch = st.sidebar.checkbox("Use Batch API (async, 50% off)", value=False)
     if backend in ("ollama", "vllm", "local", "bedrock"):
         sort_by_tok = st.sidebar.checkbox("Process largest prompts first", value=True)
 
-    # ── Custom pricing (non-OpenRouter only) ──────────────────────────────────
+    # ── Custom pricing (not needed for openrouter/fireworks — pricing is known) ─
     custom_pricing_dict: dict = {}
-    if backend != "openrouter":
+    if backend not in ("openrouter", "fireworks"):
         st.sidebar.header("Custom Pricing ($/1K tokens)")
         known = COST_PER_1K_TOKENS.get(model_name, {"input": 0.0, "output": 0.0})
         c1, c2 = st.sidebar.columns(2)
@@ -339,6 +373,7 @@ def sidebar() -> dict:
             "llm": model_name, "backend": backend,
             "temperature": temperature, "max_tokens": int(max_tokens),
             "openrouter_api_key": openrouter_api_key,
+            "fireworks_api_key":  fireworks_api_key,
             "http_referer": "https://github.com/crag-pipeline",
             "app_title":    "CRAG Pipeline",
             "bedrock_region": bedrock_region,
@@ -365,6 +400,53 @@ def sidebar() -> dict:
         "custom_pricing": custom_pricing_dict,
     }
     return cfg
+
+
+def _render_fireworks_picker():
+    """Render the Fireworks AI model picker grouped by provider with pricing badges."""
+    st.sidebar.subheader("Fireworks AI Model")
+
+    fw_by_provider = fw_models_by_provider()
+    provider_list  = list(fw_by_provider.keys())
+
+    # Default to Meta (Llama) group
+    default_prov = "Meta" if "Meta" in provider_list else provider_list[0]
+    provider = st.sidebar.selectbox(
+        "Provider (Fireworks)",
+        provider_list,
+        index=provider_list.index(default_prov),
+        key="fw_provider",
+    )
+    model_ids = fw_by_provider.get(provider, [])
+
+    def _fw_display(mid: str) -> str:
+        m = FW_MODELS.get(mid, {})
+        inp  = m.get("input_per_1m",  0)
+        out  = m.get("output_per_1m", 0)
+        ctx  = m.get("context_window", 0)
+        return f"{fw_label(mid)}  [${inp:.2f}/${out:.2f} per 1M · {ctx//1024}K ctx]"
+
+    # Pick default model per provider
+    default_idx = 0
+    if provider == "Meta":
+        try:
+            default_idx = model_ids.index("accounts/fireworks/models/llama-v3p3-70b-instruct")
+        except ValueError:
+            pass
+    elif provider == "DeepSeek":
+        try:
+            default_idx = model_ids.index("accounts/fireworks/models/deepseek-v3p1")
+        except ValueError:
+            pass
+
+    selected = st.sidebar.selectbox(
+        "Model (Fireworks)",
+        model_ids,
+        format_func=_fw_display,
+        index=default_idx,
+        key="fw_model_select",
+    )
+    st.session_state["fw_model"] = selected
 
 
 def _render_openrouter_picker():
@@ -461,6 +543,10 @@ def _render_header_metrics(cfg: dict):
             f"${rates['input']*1000:.3g} / ${rates['output']*1000:.3g} per 1M"
             if (rates["input"] + rates["output"]) > 0 else "FREE"
         )
+    elif backend == "fireworks":
+        total_cost = fw_cost_for_tokens(model_name, total_in, total_out)
+        rates      = fw_pricing_per_1k(model_name)
+        price_info = f"${rates['input']*1000:.3g} / ${rates['output']*1000:.3g} per 1M (Fireworks)"
     else:
         total_cost = _instant_cost(cfg, info)
         pr = cfg.get("custom_pricing", {}).get(model_name, {"input": 0.0, "output": 0.0})
@@ -523,6 +609,8 @@ def tab_token_estimation(cfg: dict):
     # Compute cost per group for current model
     if backend == "openrouter":
         rates = pricing_per_1k(model_id)
+    elif backend == "fireworks":
+        rates = fw_pricing_per_1k(model_id)
     else:
         pr = cfg.get("custom_pricing", {}).get(model_id) or COST_PER_1K_TOKENS.get(model_id) or {"input": 0.0, "output": 0.0}
         rates = {"input": pr["input"] / 1000.0, "output": pr["output"] / 1000.0}
@@ -600,12 +688,35 @@ def tab_token_estimation(cfg: dict):
             "Switch the model in the sidebar to instantly see the updated cost."
         )
 
+    # ── Fireworks multi-model cost comparison ────────────────────────────────
+    if backend == "fireworks":
+        st.divider()
+        st.subheader("💰 Cost Comparison — Fireworks AI Models")
+        fw_comp_rows = []
+        for mid, meta in FW_MODELS.items():
+            c = fw_cost_for_tokens(mid, total_in, total_out)
+            fw_comp_rows.append({
+                "Model":            fw_label(mid),
+                "Provider":         meta.get("provider", ""),
+                "Input $/1M":       f"${meta.get('input_per_1m', 0):.2f}",
+                "Output $/1M":      f"${meta.get('output_per_1m', 0):.2f}",
+                "Context":          f"{fw_ctx(mid):,}",
+                "Est. Cost (USD)":  f"${c:.4f}",
+                "vs current":       f"{c/max(total_cost,1e-9):.1f}×" if total_cost > 0 else "—",
+            })
+        fw_comp_rows.sort(key=lambda r: float(r["Est. Cost (USD)"].lstrip("$")))
+        st.dataframe(pd.DataFrame(fw_comp_rows), use_container_width=True, hide_index=True)
+        st.caption(
+            "💡 Pricing from [fireworks.ai/pricing](https://fireworks.ai/pricing).  "
+            "Token counts are fixed for this dataset — switch models to see cost change instantly."
+        )
+
     # ── Execution strategy ────────────────────────────────────────────────────
     st.divider()
     st.subheader("Execution Strategy")
     bc = cfg.get("batch_mode", {})
-    if bc.get("enabled") and backend in ("openai", "openrouter"):
-        st.success("✅ **Batch API** enabled — 50% discount, async (≤24 h turnaround).")
+    if bc.get("enabled") and backend in ("openai", "openrouter", "fireworks"):
+        st.success("✅ **Batch API** enabled — async processing (≤24 h turnaround).")
     else:
         order = "largest first" if bc.get("sort_by_tokens", True) else "dataset order"
         st.info(
@@ -715,6 +826,10 @@ def tab_run_pipeline(cfg: dict):
     if backend == "openrouter":
         checks["OPENROUTER_API_KEY set"] = bool(
             cfg["model"].get("openrouter_api_key") or os.environ.get("OPENROUTER_API_KEY", "")
+        )
+    if backend == "fireworks":
+        checks["FIREWORKS_API_KEY set"] = bool(
+            cfg["model"].get("fireworks_api_key") or os.environ.get("FIREWORKS_API_KEY", "")
         )
     if backend == "ollama" and _HAS_OLLAMA:
         host = cfg["model"].get("ollama_host", OLLAMA_DEFAULT_HOST)
